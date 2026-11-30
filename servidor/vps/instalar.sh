@@ -61,6 +61,9 @@ RESTAURANTE_PADRAO=tempero-de-mae
 URL_PUBLICA=$URL
 CONF
   chmod 600 "$ENV"
+elif [ -n "$DOMINIO" ]; then
+  # Já instalado antes sem domínio: passa a usar o domínio nos links (convites)
+  sed -i "s#^URL_PUBLICA=.*#URL_PUBLICA=https://$DOMINIO#" "$ENV"
 fi
 
 echo "== Dependências do servidor"

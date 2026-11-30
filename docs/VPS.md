@@ -24,7 +24,9 @@ Sem domínio (só para testar, sem HTTPS):
 ```
 bash /opt/tempero-de-mae/servidor/vps/instalar.sh
 ```
-No fim aparece o endereço do sistema. O script instala Node.js 22, PostgreSQL, Caddy, cria o serviço `tempero-de-mae` (liga sozinho e reinicia se cair), backup diário em `/var/backups/tempero` (14 dias) e o firewall (só SSH, 80 e 443). As senhas geradas ficam em `/etc/tempero-de-mae.env`.
+No fim aparece o endereço do sistema.
+
+**Sem domínio:** o sistema abre pelo IP (`http://IP-DA-VPS/tempero-de-mae`), mas sem o cadeado: as senhas trafegam sem criptografia e o navegador mostra "Não seguro". Serve para testar e configurar; antes de as empresas começarem a usar, registre um domínio e rode o mesmo comando com ele — o script troca para HTTPS e atualiza os links de convite. O script instala Node.js 22, PostgreSQL, Caddy, cria o serviço `tempero-de-mae` (liga sozinho e reinicia se cair), backup diário em `/var/backups/tempero` (14 dias) e o firewall (só SSH, 80 e 443). As senhas geradas ficam em `/etc/tempero-de-mae.env`.
 
 ## 4. Trazer os dados da planilha
 A `CHAVE_ADMIN` está em `/etc/tempero-de-mae.env`. A planilha é enviada pelo `servidor/migracao/Exportar.gs` (copiado para o editor do Apps Script só na hora), com `EXPORTAR_URL` = endereço da VPS e `EXPORTAR_CHAVE` = `CHAVE_ADMIN`.
