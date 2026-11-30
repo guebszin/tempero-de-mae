@@ -190,6 +190,22 @@ function renderizarResumoAdmin(r) {
     return;
   }
 
+  if (r.funcionarios_pendentes && r.funcionarios_pendentes.length) {
+    const n = r.funcionarios_pendentes.length;
+    const nomesEmpresas = r.funcionarios_pendentes
+      .map(function(f) { return f.nome_empresa; })
+      .filter(function(nome, i, lista) { return lista.indexOf(nome) === i; });
+    alertas.appendChild(criarAlerta(
+      (n === 1 ? '1 funcionário novo aguarda' : n + ' funcionários novos aguardam') + ' sua aprovação (' + nomesEmpresas.join(', ') + ').', {
+      tipo: 'info',
+      icone: 'pessoas',
+      botao: criarBotao('Ver solicitações', {
+        classe: 'botao-primario botao-pequeno',
+        aoClicar: function() { irPara('funcionarios-admin'); }
+      })
+    }));
+  }
+
   r.sem_preco.forEach(function(e) {
     alertas.appendChild(criarAlerta(e.nome_empresa + ' está sem preço vigente e não poderá fazer pedidos.', {
       botao: criarBotao('Cadastrar preço', {
@@ -904,6 +920,7 @@ const funcionariosPorEmpresa = {}; // { empresa_id: { lista, em } }
 TELAS['funcionarios-admin'] = {
   carregar: function() {
     if (!empresasCarregadas) mostrarCarregandoLista($('listaFuncionariosAdmin'), 3);
+    carregarSolicitacoesAdmin();
 
     garantirEmpresas()
       .then(function() {
@@ -976,9 +993,10 @@ function renderizarFuncionariosAdmin() {
     $('filtroStatusFuncionariosAdmin').value
   );
   const ativos = funcionariosConsulta.filter(function(f) { return f.status === 'ATIVO'; }).length;
+  const cadastrados = funcionariosConsulta.filter(function(f) { return f.status === 'ATIVO' || f.status === 'INATIVO'; }).length;
 
-  $('contadorFuncionariosAdmin').textContent = funcionariosConsulta.length
-    ? ativos + ' ativo(s) de ' + funcionariosConsulta.length + ' cadastrado(s).'
+  $('contadorFuncionariosAdmin').textContent = cadastrados
+    ? ativos + ' ativo(s) de ' + cadastrados + ' cadastrado(s).'
     : '';
 
   renderizarLista($('listaFuncionariosAdmin'), {
@@ -1002,6 +1020,22 @@ function renderizarFuncionariosAdmin() {
     colunas: colunasFuncionarios(),
     larguraAcoes: '180px',
     acoes: function(f) {
+      if (f.status === 'PENDENTE') return botoesSolicitacao(f);
+
+      if (f.status === 'RECUSADO') {
+        const botoesRecusado = [criarBotao('Aprovar', {
+          classe: 'botao-secundario botao-pequeno', icone: 'check',
+          aoClicar: function() { abrirAprovarFuncionario(f); }
+        })];
+        if (estado.usuario.proprietario) {
+          botoesRecusado.push(criarBotao('Apagar', {
+            classe: 'botao-fantasma botao-pequeno botao-texto-perigo',
+            aoClicar: function(evento) { apagarFuncionario(f, evento.currentTarget); }
+          }));
+        }
+        return botoesRecusado;
+      }
+
       if (f.status !== 'ATIVO') {
         const botoesInativo = [criarBotao('Reativar', {
           classe: 'botao-secundario botao-pequeno',
@@ -1030,6 +1064,153 @@ function renderizarFuncionariosAdmin() {
       ];
     }
   });
+}
+
+// ----------------------------------------------------------------
+// SOLICITAÇÕES DAS EMPRESAS (funcionários novos aguardando aprovação)
+// ----------------------------------------------------------------
+let solicitacoesAdmin = [];
+let solicitacoesAdminEm = 0;
+
+AO_SAIR.push(function() { solicitacoesAdmin = []; solicitacoesAdminEm = 0; });
+
+function carregarSolicitacoesAdmin() {
+  renderizarSolicitacoesAdmin();
+  if (recente(solicitacoesAdminEm)) return;
+
+  apiSessao('listarSolicitacoesFuncionarios')
+    .then(function(lista) {
+      solicitacoesAdmin = lista;
+      solicitacoesAdminEm = Date.now();
+      if (estado.telaAtual === 'funcionarios-admin') renderizarSolicitacoesAdmin();
+    })
+    .catch(function() { /* a lista principal já mostra os erros */ });
+}
+
+function renderizarSolicitacoesAdmin() {
+  const caixa = $('solicitacoesFuncionariosAdmin');
+  caixa.innerHTML = '';
+  if (!solicitacoesAdmin.length) return;
+
+  const cartao = el('div', 'cartao cartao-solicitacoes');
+  cartao.appendChild(el('h3', '', solicitacoesAdmin.length === 1
+    ? '1 funcionário aguardando sua aprovação'
+    : solicitacoesAdmin.length + ' funcionários aguardando sua aprovação'));
+  cartao.appendChild(el('p', 'texto-apoio', 'Pedidos feitos pelas empresas. Confira os dados, defina se pode personalizar a quentinha e aprove.'));
+
+  const lista = el('div');
+  renderizarLista(lista, {
+    itens: solicitacoesAdmin,
+    colunas: [
+      { titulo: 'Funcionário', largura: 'minmax(0, 2fr)', valor: function(f) {
+        return textoDuplo(f.nome, [f.setor, f.matricula ? 'Matrícula ' + f.matricula : ''].filter(Boolean).join(' · '));
+      } },
+      { titulo: 'Empresa', largura: 'minmax(0, 1.6fr)', valor: function(f) { return textoDuplo(f.nome_empresa, textoSolicitacao(f)); } }
+    ],
+    larguraAcoes: '200px',
+    acoes: botoesSolicitacao
+  });
+  cartao.appendChild(lista);
+  preencherIcones(cartao);
+  caixa.appendChild(cartao);
+}
+
+function botoesSolicitacao(f) {
+  return [
+    criarBotao('Aprovar', {
+      classe: 'botao-primario botao-pequeno', icone: 'check',
+      aoClicar: function() { abrirAprovarFuncionario(f); }
+    }),
+    criarBotao('Recusar', {
+      classe: 'botao-fantasma botao-pequeno botao-texto-perigo',
+      aoClicar: function() { recusarFuncionario(f); }
+    })
+  ];
+}
+
+// Depois de responder: tira da lista de solicitações e atualiza o resto
+function depoisDeResponderSolicitacao(resposta) {
+  const f = resposta.funcionario;
+  if (!f) return;
+  solicitacoesAdmin = solicitacoesAdmin.filter(function(x) { return x.funcionario_id !== f.funcionario_id; });
+  aplicarFuncionarioAtualizado(f);
+  resumoAdmin = null;
+  if (estado.telaAtual === 'funcionarios-admin') renderizarSolicitacoesAdmin();
+}
+
+// APROVAR: confere os dados e decide se pode personalizar a quentinha
+function abrirAprovarFuncionario(f) {
+  const empresa = empresas.find(function(e) { return e.empresa_id === f.empresa_id; });
+
+  abrirFormulario({
+    titulo: 'Aprovar funcionário',
+    modelo: 'tplFormFuncionario',
+    textoBotao: 'Aprovar',
+    aoAbrir: function(form) {
+      const seletor = form.elements.empresa_id;
+      const opcao = el('option', '', empresa ? empresa.nome_empresa : (f.nome_empresa || 'Empresa'));
+      opcao.value = f.empresa_id;
+      seletor.appendChild(opcao);
+      seletor.value = f.empresa_id;
+      seletor.disabled = true;
+
+      const pedido = textoSolicitacao(f);
+      if (pedido) {
+        const nota = el('div', 'nota', 'Solicitado pela empresa: ' + pedido + '. Você pode corrigir os dados antes de aprovar.');
+        form.insertBefore(nota, form.querySelector('.campo'));
+      }
+
+      preencherFormulario(form, {
+        nome: f.nome,
+        matricula: f.matricula,
+        setor: f.setor,
+        telefone: f.telefone,
+        pode_alterar_quentinha: false
+      });
+    },
+    aoEnviar: function(dados) {
+      if (String(dados.nome || '').trim().length < 3) throw new Error('Informe o nome completo do funcionário.');
+      return apiSessao('responderSolicitacaoFuncionario', f.funcionario_id, true, dados);
+    },
+    depois: function(resposta) {
+      depoisDeResponderSolicitacao(resposta);
+      avisar(resposta.mensagem, 'sucesso');
+    }
+  });
+}
+
+// RECUSAR (com motivo opcional, que a empresa vê)
+function recusarFuncionario(f) {
+  const form = el('form');
+  form.noValidate = true;
+  form.appendChild(el('p', 'texto-apoio', f.nome + ' (' + (f.nome_empresa || 'empresa') + ') não será cadastrado. A empresa vê a recusa e o motivo.'));
+  const bloco = el('div', 'campo');
+  bloco.appendChild(el('label', '', 'Motivo (a empresa vê)'));
+  const campo = el('input');
+  campo.maxLength = 200;
+  campo.placeholder = 'Opcional. Ex.: já cadastrado com outro nome';
+  bloco.appendChild(campo);
+  form.appendChild(bloco);
+
+  const rodape = el('div', 'modal-rodape');
+  rodape.appendChild(criarBotao('Voltar', { classe: 'botao-secundario', aoClicar: fecharModal }));
+  const enviar = criarBotao('Recusar', { classe: 'botao-perigo' });
+  enviar.type = 'submit';
+  rodape.appendChild(enviar);
+  form.appendChild(rodape);
+
+  form.addEventListener('submit', function(evento) {
+    evento.preventDefault();
+    comCarregamento(enviar, apiSessao('responderSolicitacaoFuncionario', f.funcionario_id, false, { motivo: campo.value }))
+      .then(function(resposta) {
+        fecharModal();
+        depoisDeResponderSolicitacao(resposta);
+        avisar(resposta.mensagem);
+      })
+      .catch(function(erro) { avisar(erro.message, 'erro'); });
+  });
+
+  abrirModal('Recusar funcionário', form, { pequeno: true });
 }
 
 // APAGAR FUNCIONÁRIO (somente o proprietário; precisa estar inativo)

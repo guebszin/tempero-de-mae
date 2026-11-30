@@ -22,7 +22,15 @@ const PADRAO_FABRICA_EMPRESA = {
   cobrancas: true,
   mostrar_precos: true,
   avulsas: true,
-  escolha: 'PERSONALIZADOS'
+  escolha: 'PERSONALIZADOS',
+  cadastro_funcionarios: 'APROVACAO',
+  setor_obrigatorio: true
+};
+
+// Quem cadastra os funcionários da empresa
+const MODOS_CADASTRO_FUNCIONARIOS = {
+  APROVACAO: 'A empresa solicita e o restaurante aprova',
+  RESTAURANTE: 'Só o restaurante cadastra'
 };
 
 const MODELO_CONVITE_PADRAO =
@@ -71,12 +79,17 @@ function normalizarConfigEmpresa_(config, base) {
   base = base || PADRAO_FABRICA_EMPRESA;
   config = config || {};
   const escolha = String(config.escolha || '').trim().toUpperCase();
+  const cadastro = String(config.cadastro_funcionarios || '').trim().toUpperCase();
+  const baseCadastro = MODOS_CADASTRO_FUNCIONARIOS[base.cadastro_funcionarios] ? base.cadastro_funcionarios : PADRAO_FABRICA_EMPRESA.cadastro_funcionarios;
+  const baseSetor = typeof base.setor_obrigatorio === 'boolean' ? base.setor_obrigatorio : PADRAO_FABRICA_EMPRESA.setor_obrigatorio;
 
   return {
     cobrancas: typeof config.cobrancas === 'boolean' ? config.cobrancas : base.cobrancas,
     mostrar_precos: typeof config.mostrar_precos === 'boolean' ? config.mostrar_precos : base.mostrar_precos,
     avulsas: typeof config.avulsas === 'boolean' ? config.avulsas : base.avulsas,
-    escolha: MODOS_ESCOLHA[escolha] ? escolha : base.escolha
+    escolha: MODOS_ESCOLHA[escolha] ? escolha : base.escolha,
+    cadastro_funcionarios: MODOS_CADASTRO_FUNCIONARIOS[cadastro] ? cadastro : baseCadastro,
+    setor_obrigatorio: typeof config.setor_obrigatorio === 'boolean' ? config.setor_obrigatorio : baseSetor
   };
 }
 
@@ -119,7 +132,9 @@ function recursosDaSessao_(sessao) {
     cobrancas: config.cobrancas,
     mostrar_precos: config.mostrar_precos,
     avulsas: config.avulsas,
-    escolha: config.escolha
+    escolha: config.escolha,
+    cadastro_funcionarios: config.cadastro_funcionarios,
+    setor_obrigatorio: config.setor_obrigatorio
   };
 }
 
@@ -170,6 +185,7 @@ function montarConfiguracoes_() {
     modulos: { cobrancas: moduloCobrancasAtivo_() },
     padrao: padrao,
     modos_escolha: MODOS_ESCOLHA,
+    modos_cadastro_funcionarios: MODOS_CADASTRO_FUNCIONARIOS,
     empresas: lerEmpresas_().lista
       .map(e => ({
         empresa_id: e.empresa_id,
@@ -193,7 +209,9 @@ function textoConfigEmpresa_(config) {
     'cobranças ' + (config.cobrancas ? 'ligadas' : 'desligadas'),
     'preços ' + (config.mostrar_precos ? 'visíveis' : 'ocultos'),
     'avulsas ' + (config.avulsas ? 'liberadas' : 'bloqueadas'),
-    MODOS_ESCOLHA[config.escolha].toLowerCase()
+    MODOS_ESCOLHA[config.escolha].toLowerCase(),
+    'funcionários: ' + MODOS_CADASTRO_FUNCIONARIOS[config.cadastro_funcionarios].toLowerCase(),
+    'setor ' + (config.setor_obrigatorio ? 'obrigatório' : 'opcional')
   ].join(', ');
 }
 

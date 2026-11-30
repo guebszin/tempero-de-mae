@@ -78,6 +78,9 @@ function montarResumoAdmin_() {
     empresas_ativas: ativas.length,
     empresas_inativas: empresas.length - ativas.length,
     funcionarios_ativos: funcionariosAtivos,
+    funcionarios_pendentes: solicitacoesPendentes_().map(f => ({
+      funcionario_id: f.funcionario_id, nome: f.nome, setor: f.setor, empresa_id: f.empresa_id, nome_empresa: f.nome_empresa
+    })),
     empresas_com_preco: ativas.length - semPreco.length,
     sem_preco: semPreco,
     vencendo: vencendo,
@@ -109,6 +112,7 @@ function montarResumoEmpresa_(sessao, nomeEmpresa) {
     responsavel: sessao.nome,
     funcionarios_ativos: funcionarios.length,
     autorizados_alterar: funcionarios.filter(f => f.pode_alterar_quentinha).length,
+    funcionarios_pendentes: lerFuncionarios_().lista.filter(f => f.empresa_id === empresaId && f.status === 'PENDENTE').length,
     escolha: config.escolha,
     mostrar_precos: config.mostrar_precos,
     preco_vigente: preco && config.mostrar_precos ? {

@@ -1,7 +1,8 @@
 <script>
 // ================================================================
 // SCRIPTEMPRESA.html — telas do portal da empresa
-// Início e consulta de Funcionários (o cadastro é feito pelo restaurante).
+// Início e Funcionários. A empresa pode solicitar funcionários novos
+// (se o restaurante permitir); eles só valem depois da aprovação.
 // ================================================================
 
 // ----------------------------------------------------------------
@@ -81,7 +82,9 @@ function renderizarResumoEmpresa(r) {
     icone: 'pessoas',
     rotulo: 'Funcionários ativos',
     valor: r.funcionarios_ativos,
-    detalhe: r.funcionarios_ativos ? 'cadastrados no sistema' : 'cadastre sua equipe'
+    detalhe: r.funcionarios_pendentes
+      ? r.funcionarios_pendentes + ' aguardando aprovação'
+      : (r.funcionarios_ativos ? 'cadastrados no sistema' : 'cadastre sua equipe')
   }));
 
   if (r.escolha !== 'NINGUEM') {
@@ -140,28 +143,151 @@ function carregarFuncionariosEmpresa() {
     });
 }
 
-function renderizarFuncionariosEmpresa() {
-  const status = $('filtroStatusFuncionarios').value;
-  const filtrados = filtrarFuncionarios(funcionariosEmpresa, $('buscaFuncionarios').value, status);
-  const ativos = funcionariosEmpresa.filter(function(f) { return f.status === 'ATIVO'; }).length;
+// A empresa pode pedir o cadastro de funcionários? (configuração do restaurante)
+function empresaSolicitaFuncionarios() {
+  const r = estado.usuario && estado.usuario.recursos;
+  return !!(r && r.cadastro_funcionarios === 'APROVACAO');
+}
 
-  $('contadorFuncionarios').textContent = funcionariosEmpresa.length
-    ? ativos + ' ativo(s) de ' + funcionariosEmpresa.length + ' cadastrado(s).'
+function renderizarFuncionariosEmpresa() {
+  const podeSolicitar = empresaSolicitaFuncionarios();
+  $('botaoSolicitarFuncionario').hidden = !podeSolicitar;
+  $('descricaoFuncionariosEmpresa').textContent = podeSolicitar
+    ? 'Funcionários da sua empresa. Para incluir alguém, clique em "Novo funcionário": o restaurante confere e aprova. ' +
+      'Quem pode escolher e personalizar a quentinha é definido pelo restaurante.'
+    : 'Funcionários da sua empresa cadastrados pelo restaurante. Quem está marcado em "Personaliza" pode escolher e ' +
+      'personalizar a quentinha. Para incluir, alterar ou desligar alguém, fale com o restaurante.';
+
+  renderizarSolicitacoesEmpresa();
+
+  const cadastrados = funcionariosEmpresa.filter(function(f) { return f.status === 'ATIVO' || f.status === 'INATIVO'; });
+  const status = $('filtroStatusFuncionarios').value;
+  const filtrados = filtrarFuncionarios(cadastrados, $('buscaFuncionarios').value, status);
+  const ativos = cadastrados.filter(function(f) { return f.status === 'ATIVO'; }).length;
+
+  $('contadorFuncionarios').textContent = cadastrados.length
+    ? ativos + ' ativo(s) de ' + cadastrados.length + ' cadastrado(s).'
     : '';
 
   renderizarLista($('listaFuncionarios'), {
     itens: filtrados,
     apagada: function(f) { return f.status !== 'ATIVO'; },
-    vazio: funcionariosEmpresa.length
+    vazio: cadastrados.length
       ? { icone: 'busca', titulo: 'Nenhum funcionário encontrado', texto: 'Tente outra busca ou mude o filtro de situação.' }
       : {
           icone: 'pessoas',
           titulo: 'Nenhum funcionário cadastrado',
-          texto: 'O restaurante ainda não cadastrou os funcionários da sua empresa. Entre em contato com ele.'
+          texto: podeSolicitar
+            ? 'Clique em "Novo funcionário" para pedir o cadastro da sua equipe. O restaurante aprova.'
+            : 'O restaurante ainda não cadastrou os funcionários da sua empresa. Entre em contato com ele.',
+          botao: podeSolicitar
+            ? criarBotao('Novo funcionário', { classe: 'botao-primario', icone: 'adicionar', aoClicar: abrirFormSolicitarFuncionario })
+            : null
         },
     colunas: colunasFuncionarios()
   });
 }
+
+// Pedidos de cadastro aguardando o restaurante (e os recusados)
+function renderizarSolicitacoesEmpresa() {
+  const caixa = $('solicitacoesEmpresa');
+  caixa.innerHTML = '';
+
+  const pedidos = funcionariosEmpresa.filter(function(f) { return f.status === 'PENDENTE' || f.status === 'RECUSADO'; });
+  if (!pedidos.length) return;
+
+  const pendentes = pedidos.filter(function(f) { return f.status === 'PENDENTE'; }).length;
+  const cartao = el('div', 'cartao cartao-solicitacoes');
+  cartao.appendChild(el('h3', '', pendentes
+    ? pendentes + ' aguardando aprovação do restaurante'
+    : 'Solicitações respondidas'));
+
+  const lista = el('div');
+  renderizarLista(lista, {
+    itens: pedidos,
+    colunas: [
+      { titulo: 'Funcionário', largura: 'minmax(0, 2fr)', valor: function(f) {
+        return textoDuplo(f.nome, [f.setor, f.matricula ? 'Matrícula ' + f.matricula : ''].filter(Boolean).join(' · '));
+      } },
+      { titulo: 'Situação', largura: 'minmax(0, 1.6fr)', valor: function(f) {
+        if (f.status !== 'RECUSADO') return etiquetaComDetalhe(etiquetaSituacaoFuncionario(f), textoSolicitacao(f));
+        return etiquetaComDetalhe(etiquetaSituacaoFuncionario(f), f.aprovacao && f.aprovacao.motivo ? 'Motivo: ' + f.aprovacao.motivo : 'Fale com o restaurante.');
+      } }
+    ],
+    larguraAcoes: '120px',
+    acoes: function(f) {
+      return [criarBotao(f.status === 'PENDENTE' ? 'Cancelar' : 'Remover', {
+        classe: 'botao-fantasma botao-pequeno botao-texto-perigo',
+        aoClicar: function(evento) { cancelarSolicitacaoFuncionario(f, evento.currentTarget); }
+      })];
+    }
+  });
+  cartao.appendChild(lista);
+  caixa.appendChild(cartao);
+}
+
+function abrirFormSolicitarFuncionario() {
+  const setorObrigatorio = !(estado.usuario.recursos && estado.usuario.recursos.setor_obrigatorio === false);
+
+  abrirFormulario({
+    titulo: 'Novo funcionário',
+    modelo: 'tplFormSolicitarFuncionario',
+    textoBotao: 'Enviar para aprovação',
+    aoAbrir: function(form) {
+      if (setorObrigatorio) {
+        form.querySelector('[data-setor-opcional]').remove();
+        form.elements.setor.required = true;
+      }
+      // Sugestões: setores já usados na empresa
+      const lista = form.querySelector('datalist');
+      const setores = {};
+      funcionariosEmpresa.forEach(function(f) { if (f.setor) setores[f.setor] = true; });
+      Object.keys(setores).sort(function(a, b) { return a.localeCompare(b, 'pt-BR'); }).forEach(function(setor) {
+        const opcao = el('option');
+        opcao.value = setor;
+        lista.appendChild(opcao);
+      });
+    },
+    aoEnviar: function(dados) {
+      if (String(dados.nome || '').trim().length < 3) throw new Error('Informe o nome completo do funcionário.');
+      if (setorObrigatorio && !String(dados.setor || '').trim()) {
+        throw new Error('Informe o setor onde o funcionário trabalha (ex.: Escritório, Obra, Produção).');
+      }
+      return apiSessao('solicitarFuncionario', dados).then(function(resposta) {
+        if (resposta.funcionario) substituirItem(funcionariosEmpresa, 'funcionario_id', resposta.funcionario);
+        funcionariosEm = Date.now();
+        resumoEmpresa = null;
+        if (estado.telaAtual === 'funcionarios-empresa') renderizarFuncionariosEmpresa();
+        return resposta;
+      });
+    },
+    depois: function(resposta) { avisar(resposta.mensagem, 'sucesso'); }
+  });
+}
+
+function cancelarSolicitacaoFuncionario(f, botao) {
+  const pendente = f.status === 'PENDENTE';
+  confirmar({
+    titulo: pendente ? 'Cancelar a solicitação?' : 'Remover da lista?',
+    mensagem: pendente
+      ? 'O restaurante não vai mais receber o pedido de cadastro de ' + f.nome + '.'
+      : 'A solicitação recusada de ' + f.nome + ' sai da lista. Você pode pedir de novo depois.',
+    textoBotao: pendente ? 'Cancelar solicitação' : 'Remover',
+    perigo: true
+  }).then(function(sim) {
+    if (!sim) return;
+    comCarregamento(botao, apiSessao('cancelarSolicitacaoFuncionario', f.funcionario_id))
+      .then(function(resposta) {
+        funcionariosEmpresa = funcionariosEmpresa.filter(function(x) { return x.funcionario_id !== resposta.funcionario_id; });
+        resumoEmpresa = null;
+        renderizarFuncionariosEmpresa();
+        avisar(resposta.mensagem, 'sucesso');
+      })
+      .catch(function(erro) { avisar(erro.message, 'erro'); });
+  });
+}
+
+$('botaoSolicitarFuncionario').addEventListener('click', abrirFormSolicitarFuncionario);
 
 $('buscaFuncionarios').addEventListener('input', renderizarFuncionariosEmpresa);
 $('filtroStatusFuncionarios').addEventListener('change', renderizarFuncionariosEmpresa);

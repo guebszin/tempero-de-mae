@@ -332,8 +332,11 @@
       <section class="view" data-view="funcionarios-admin" hidden>
         <p class="pagina-descricao">
           Cadastre os funcionários de cada empresa e marque quem pode escolher e personalizar a quentinha.
-          Os demais recebem a quentinha do dia. As empresas apenas consultam essa lista e fazem os pedidos.
+          Os demais recebem a quentinha do dia. As empresas podem solicitar funcionários novos: eles só
+          entram nos pedidos depois que você aprova.
         </p>
+
+        <div id="solicitacoesFuncionariosAdmin"></div>
 
         <div class="ferramentas">
           <select id="filtroEmpresaFuncionarios">
@@ -346,6 +349,8 @@
           <select id="filtroStatusFuncionariosAdmin">
             <option value="ATIVO">Ativos</option>
             <option value="INATIVO">Inativos</option>
+            <option value="PENDENTE">Aguardando aprovação</option>
+            <option value="RECUSADO">Recusados</option>
             <option value="TODOS">Todos</option>
           </select>
           <button type="button" class="botao botao-primario" id="botaoNovoFuncionarioAdmin">
@@ -395,11 +400,12 @@
 
       <!-- ===== EMPRESA: FUNCIONÁRIOS ===== -->
       <section class="view" data-view="funcionarios-empresa" hidden>
-        <p class="pagina-descricao">
-          Funcionários da sua empresa cadastrados pelo restaurante. Quem está marcado em
-          "Personaliza" pode ter itens acrescentados ou removidos no pedido. Para incluir,
-          alterar ou desligar alguém, fale com o restaurante.
+        <p class="pagina-descricao" id="descricaoFuncionariosEmpresa">
+          Funcionários da sua empresa. Quem está marcado em "Personaliza" pode escolher e personalizar
+          a quentinha (isso é definido pelo restaurante).
         </p>
+
+        <div id="solicitacoesEmpresa"></div>
 
         <div class="ferramentas">
           <div class="campo-busca">
@@ -411,6 +417,9 @@
             <option value="INATIVO">Inativos</option>
             <option value="TODOS">Todos</option>
           </select>
+          <button type="button" class="botao botao-primario" id="botaoSolicitarFuncionario" hidden>
+            <span data-icone="adicionar"></span> Novo funcionário
+          </button>
         </div>
 
         <div class="contador" id="contadorFuncionarios"></div>
@@ -736,6 +745,44 @@
   </form>
 </template>
 
+<!-- EMPRESA: SOLICITAR FUNCIONÁRIO -->
+<template id="tplFormSolicitarFuncionario">
+  <form novalidate>
+    <div class="mensagem-erro" data-erro hidden></div>
+
+    <div class="nota">O restaurante confere os dados e aprova. Depois disso o funcionário aparece no pedido do dia.</div>
+
+    <div class="grade-2">
+      <div class="campo inteiro">
+        <label>Nome completo</label>
+        <input name="nome" maxlength="120" required>
+      </div>
+
+      <div class="campo">
+        <label>Setor <span class="secundario" data-setor-opcional>(opcional)</span></label>
+        <input name="setor" maxlength="60" list="listaSetoresEmpresa" autocomplete="off" placeholder="Ex.: Escritório, Obra, Produção">
+        <datalist id="listaSetoresEmpresa"></datalist>
+        <div class="dica">Onde o funcionário trabalha.</div>
+      </div>
+
+      <div class="campo">
+        <label>Matrícula <span class="secundario">(opcional)</span></label>
+        <input name="matricula" maxlength="30">
+      </div>
+
+      <div class="campo inteiro">
+        <label>Telefone <span class="secundario">(opcional)</span></label>
+        <input name="telefone" type="tel" inputmode="tel" data-mascara="telefone" placeholder="(21) 99999-9999">
+      </div>
+    </div>
+
+    <div class="modal-rodape">
+      <button type="button" class="botao botao-secundario" data-cancelar>Cancelar</button>
+      <button type="submit" class="botao botao-primario" data-enviar>Enviar para aprovação</button>
+    </div>
+  </form>
+</template>
+
 <!-- NOVA COBRANÇA -->
 <template id="tplFormCobranca">
   <form novalidate>
@@ -1007,6 +1054,23 @@
         <div>
           <strong>Quentinhas avulsas</strong>
           <span>Permite pedir quentinhas para visitantes ou quem não está cadastrado.</span>
+        </div>
+      </label>
+
+      <div class="campo">
+        <label>Cadastro de funcionários</label>
+        <select name="cadastro_funcionarios">
+          <option value="APROVACAO">A empresa solicita e o restaurante aprova</option>
+          <option value="RESTAURANTE">Só o restaurante cadastra</option>
+        </select>
+        <div class="dica">Na solicitação, quem decide se o funcionário pode personalizar a quentinha é sempre o restaurante, na hora de aprovar.</div>
+      </div>
+
+      <label class="opcao-checkbox">
+        <input name="setor_obrigatorio" type="checkbox">
+        <div>
+          <strong>Setor obrigatório</strong>
+          <span>Todo funcionário novo precisa ter o setor onde trabalha (escritório, obra, produção...).</span>
         </div>
       </label>
     </div>

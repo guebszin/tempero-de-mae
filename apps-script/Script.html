@@ -149,6 +149,14 @@ function formatarData(texto) {
   return partes[2] + '/' + partes[1] + '/' + partes[0];
 }
 
+// "30/11 às 14:05" (milissegundos)
+function formatarDataHora(ms) {
+  const d = new Date(Number(ms));
+  if (isNaN(d.getTime())) return '';
+  return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') +
+    ' às ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+}
+
 function dataParaTexto(data) {
   return data.getFullYear() + '-' +
     String(data.getMonth() + 1).padStart(2, '0') + '-' +
@@ -648,10 +656,33 @@ function colunasFuncionarios() {
     { titulo: 'Personaliza', largura: 'minmax(0, .9fr)', valor: function(f) {
       return f.pode_alterar_quentinha ? criarEtiqueta('Sim', 'azul') : 'Não';
     } },
-    { titulo: 'Situação', largura: 'minmax(0, .9fr)', valor: function(f) {
-      return f.status === 'ATIVO' ? criarEtiqueta('Ativo', 'verde') : criarEtiqueta('Inativo', 'cinza');
-    } }
+    { titulo: 'Situação', largura: 'minmax(0, .9fr)', valor: etiquetaSituacaoFuncionario }
   ];
+}
+
+// Ativo, inativo, aguardando aprovação do restaurante ou recusado
+function etiquetaSituacaoFuncionario(f) {
+  if (f.status === 'ATIVO') return criarEtiqueta('Ativo', 'verde');
+  if (f.status === 'PENDENTE') return criarEtiqueta('Aguardando aprovação', 'amarela');
+  if (f.status === 'RECUSADO') return criarEtiqueta('Recusado', 'vermelha');
+  return criarEtiqueta('Inativo', 'cinza');
+}
+
+// Etiqueta com uma linha pequena embaixo
+function etiquetaComDetalhe(etiqueta, detalhe) {
+  const caixa = el('div');
+  caixa.appendChild(etiqueta);
+  if (detalhe) caixa.appendChild(el('div', 'secundario', detalhe));
+  return caixa;
+}
+
+// "Pedido em 30/11 por Maria"
+function textoSolicitacao(f) {
+  const a = f.aprovacao || {};
+  const partes = [];
+  if (a.solicitado_em) partes.push('pedido em ' + formatarDataHora(a.solicitado_em));
+  if (a.solicitado_por) partes.push('por ' + a.solicitado_por);
+  return partes.join(' ');
 }
 
 function filtrarFuncionarios(lista, busca, status) {

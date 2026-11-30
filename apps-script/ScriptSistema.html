@@ -56,7 +56,9 @@ function resumoConfig(config) {
     NOMES_ESCOLHA[config.escolha],
     config.mostrar_precos ? 'vê preços' : 'preços ocultos',
     config.cobrancas ? 'com cobrança' : 'sem cobrança',
-    config.avulsas ? 'avulsas liberadas' : 'sem avulsas'
+    config.avulsas ? 'avulsas liberadas' : 'sem avulsas',
+    config.cadastro_funcionarios === 'RESTAURANTE' ? 'só o restaurante cadastra funcionários' : 'empresa solicita funcionários',
+    config.setor_obrigatorio ? 'setor obrigatório' : 'setor opcional'
   ].join(' · ');
 }
 
@@ -197,6 +199,8 @@ function abrirFormConfig(empresa) {
         form.elements.mostrar_precos.checked = config.mostrar_precos;
         form.elements.cobrancas.checked = config.cobrancas;
         form.elements.avulsas.checked = config.avulsas;
+        form.elements.cadastro_funcionarios.value = config.cadastro_funcionarios || 'APROVACAO';
+        form.elements.setor_obrigatorio.checked = config.setor_obrigatorio !== false;
       }
 
       function atualizar() {
@@ -232,7 +236,9 @@ function abrirFormConfig(empresa) {
         escolha: form.elements.escolha.value,
         mostrar_precos: form.elements.mostrar_precos.checked,
         cobrancas: d.modulos.cobrancas ? form.elements.cobrancas.checked : (empresa ? empresa.config : d.padrao).cobrancas,
-        avulsas: form.elements.avulsas.checked
+        avulsas: form.elements.avulsas.checked,
+        cadastro_funcionarios: form.elements.cadastro_funcionarios.value,
+        setor_obrigatorio: form.elements.setor_obrigatorio.checked
       };
 
       if (!empresa) return apiSessao('salvarPadraoEmpresas', config);

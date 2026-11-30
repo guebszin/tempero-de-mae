@@ -417,6 +417,14 @@ function preencherDadosTeste_(planilha, linhaDono, linhasConfig, donoId) {
       equipe.push({ id: id, nome: nome, personaliza: personaliza, inativo: inativo });
     }
 
+    // Funcionário novo pedido pela empresa, aguardando o restaurante aprovar
+    if (indice < 2 && !e.inativa) {
+      const nomeNovo = NOMES_TESTE[pessoa % NOMES_TESTE.length] + ' ' + SOBRENOMES_TESTE[(pessoa * 7 + 3) % SOBRENOMES_TESTE.length];
+      pessoa++;
+      funcionarios.push([idTeste_('FUN'), empresaId, nomeNovo, '', SETORES_TESTE[(indice + 1) % SETORES_TESTE.length], '',
+        'NAO', 'PENDENTE', JSON.stringify({ solicitado_por: e.responsavel, solicitado_em: new Date().getTime() - (indice + 1) * 5400000 })]);
+    }
+
     if (!e.inativa) registro.push({ empresa_id: empresaId, dados: e, tabela: tabela, equipe: equipe, usuario_id: usuarios[usuarios.length - 1][0] });
   });
 
