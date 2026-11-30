@@ -1308,7 +1308,7 @@ function limparDadosDaTela() {
 }
 
 // ----------------------------------------------------------------
-// MODO TESTE (somente o proprietário)
+// MODO TESTE (o proprietário e quem ele liberar em Acessos)
 // Troca a sessão por outra que usa uma planilha separada, com dados
 // fictícios. Ao sair, tudo o que foi feito no teste é apagado.
 // ----------------------------------------------------------------
@@ -1323,12 +1323,12 @@ function mostrarModoTeste(usuario) {
   $('faixaTesteTexto').textContent = simulando
     ? 'É exatamente a tela que esta empresa vê. Use para mostrar como os clientes fazem os pedidos.'
     : 'Dados fictícios. Nada do que você fizer aqui fica salvo no sistema real.';
-  $('botaoVerComoEmpresa').hidden = !(emTeste && usuario.perfil === 'admin' && usuario.proprietario);
+  $('botaoVerComoEmpresa').hidden = !(emTeste && usuario.perfil === 'admin' && usuario.pode_modo_teste);
   $('botaoVoltarRestaurante').hidden = !simulando;
   $('botaoVoltarRestaurante').classList.toggle('principal', simulando);
 
   document.querySelectorAll('[data-acao="modo-teste"]').forEach(function(botao) {
-    botao.hidden = !(usuario.perfil === 'admin' && usuario.proprietario && !emTeste);
+    botao.hidden = !(usuario.perfil === 'admin' && usuario.pode_modo_teste && !emTeste);
   });
 }
 
@@ -1402,7 +1402,7 @@ function sairModoTeste() {
 }
 
 // ----------------------------------------------------------------
-// VER COMO EMPRESA (modo teste, somente o proprietário)
+// VER COMO EMPRESA (no modo teste)
 // O sistema passa a mostrar a tela de uma empresa fictícia, para
 // apresentar o processo dos clientes. "Voltar ao restaurante" (ou
 // "Sair") retorna para a tela em que você estava.

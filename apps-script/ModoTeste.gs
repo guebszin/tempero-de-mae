@@ -1,9 +1,13 @@
 // ================================================================
 // MODOTESTE.gs
-// Modo teste (somente o proprietário).
-// - Usa uma planilha SEPARADA ("TESTE - Sistema de Quentinhas"), criada
-//   no Drive do proprietário na primeira vez. A planilha real nunca é
-//   tocada enquanto o modo teste está ligado.
+// Modo teste: o proprietário e os administradores que ele liberar em
+// Acessos (função "Modo teste").
+// - Cada pessoa tem a SUA planilha de teste ("TESTE - Sistema de
+//   Quentinhas"), criada no Drive do proprietário na primeira vez: dois
+//   usuários no teste ao mesmo tempo não se atrapalham. A planilha real
+//   nunca é tocada enquanto o modo teste está ligado.
+// - Dentro do teste cada um continua com as permissões que tem no
+//   sistema real.
 // - Ao entrar, a planilha de teste é zerada e recebe dados fictícios
 //   (empresas, funcionários, cardápios, pedidos e cobranças de alguns
 //   meses), para testar todas as telas e o Dashboard.
@@ -17,28 +21,34 @@ const PREFIXO_TESTE = 'teste_';
 const NOME_PLANILHA_TESTE = 'TESTE - Sistema de Quentinhas (pode ignorar)';
 const MESES_DADOS_TESTE = 3;   // meses inteiros antes do mês atual
 
-let bancoTesteAtivo_ = false;
+let bancoTesteAtivo_ = false;   // false, ou a chave de quem está no teste
+
+// Chave curta de cada usuário (separa o teste de uma pessoa do de outra)
+function chaveTesteUsuario_(usuarioId) {
+  return String(usuarioId || '').replace(/[^A-Za-z0-9]/g, '').slice(-10).toLowerCase() || 'x';
+}
 
 // Prefixo das chaves de cache e de convites (separa o teste do real)
 function prefixoBanco_() {
-  return bancoTesteAtivo_ ? PREFIXO_TESTE : '';
+  return bancoTesteAtivo_ ? PREFIXO_TESTE + bancoTesteAtivo_ + '_' : '';
 }
 
-function idPlanilhaTeste_() {
-  return PropertiesService.getScriptProperties().getProperty(CHAVE_PLANILHA_TESTE) || '';
+function idPlanilhaTeste_(chave) {
+  return PropertiesService.getScriptProperties().getProperty(CHAVE_PLANILHA_TESTE + '_' + chave) || '';
 }
 
-// A partir daqui, esta execução lê e grava só na planilha de teste
-function ativarBancoTeste_() {
+// A partir daqui, esta execução lê e grava só na planilha de teste do usuário
+function ativarBancoTeste_(usuarioId) {
   if (bancoTesteAtivo_) return;
 
-  const id = idPlanilhaTeste_();
+  const chave = chaveTesteUsuario_(usuarioId);
+  const id = idPlanilhaTeste_(chave);
   let planilha = null;
   try { planilha = id ? SpreadsheetApp.openById(id) : null; } catch (erro) { planilha = null; }
   if (!planilha) throw new Error('O modo teste foi encerrado. Sessão expirada. Faça login novamente.');
 
   planilhaAberta_ = planilha;
-  bancoTesteAtivo_ = true;
+  bancoTesteAtivo_ = chave;
   versaoDadosAtual_ = null;
   limparMemoriaExecucao_();
 }
@@ -49,11 +59,18 @@ function ativarBancoTeste_() {
 // o token novo). Devolve o mesmo formato do login.
 // ----------------------------------------------------------------
 function entrarModoTeste(token) {
-  const sessao = validarProprietario_(token);
+  const sessao = validarAdministrador(token);
   if (sessao.modo_teste) throw new Error('Você já está no modo teste.');
 
   const usuarioDono = lerUsuarios_().lista.find(u => u.usuario_id === sessao.usuario_id);
-  const linhasConfig = lerAba_('CONFIG').map(l => l.slice(0, 3));
+  if (!podeUsarModoTeste_(usuarioDono)) throw new Error(MENSAGEM_SEM_PERMISSAO);
+  const chave = chaveTesteUsuario_(sessao.usuario_id);
+  const linhasConfig = lerAba_('CONFIG').map(l => l.slice(0, 3))
+    .filter((l, i) => i === 0 || String(l[0]).trim() !== 'EMAIL_PROPRIETARIO');
+  // No teste o proprietário continua sendo o de verdade (um administrador
+  // liberado não vira "dono" dentro do teste)
+  const donoReal = emailProprietario_();
+  if (donoReal) linhasConfig.push(['EMAIL_PROPRIETARIO', donoReal, 'Proprietário do sistema']);
   const linhaDono = lerAba_('USUARIOS')[usuarioDono.linha - 1].slice(0, ESTRUTURA.USUARIOS.length);
 
   // Um teste por vez (duas abas entrando juntas não se atrapalham)
@@ -61,11 +78,11 @@ function entrarModoTeste(token) {
   trava.waitLock(30000);
 
   try {
-    const planilha = prepararPlanilhaTeste_();
-    apagarPropriedadesTeste_();
+    const planilha = prepararPlanilhaTeste_(chave, ehProprietario_(usuarioDono.email));
+    apagarPropriedadesTeste_(chave);
 
     planilhaAberta_ = planilha;
-    bancoTesteAtivo_ = true;
+    bancoTesteAtivo_ = chave;
     versaoDadosAtual_ = null;
     limparMemoriaExecucao_();
 
@@ -109,7 +126,7 @@ function sairModoTeste(token) {
   const donoId = sessao.simulacao ? sessao.simulacao.proprietario_id : sessao.usuario_id;
   if (sessao.simulacao) CacheService.getScriptCache().remove(chaveSessao_(sessao.simulacao.token_restaurante));
 
-  descartarTeste_(token);
+  descartarTeste_(token, donoId);
 
   // Volta para a planilha real nesta execução
   bancoTesteAtivo_ = false;
@@ -118,7 +135,7 @@ function sairModoTeste(token) {
   limparMemoriaExecucao_();
 
   const usuario = lerUsuarios_().lista.find(u => u.usuario_id === donoId);
-  if (!usuario || usuario.status !== 'ATIVO' || usuario.perfil !== 'admin' || !ehProprietario_(usuario.email)) {
+  if (!podeUsarModoTeste_(usuario)) {
     throw new Error('Sessão expirada. Faça login novamente.');
   }
 
@@ -138,8 +155,15 @@ function sairModoTeste(token) {
 // empresa fictícia, para mostrar o processo dos clientes. A sessão do
 // restaurante fica guardada para voltar depois.
 // ----------------------------------------------------------------
+// Quem está no modo teste como restaurante (já conferido ao validar a sessão)
+function validarAdminNoTeste_(token) {
+  const sessao = validarAdministrador(token);
+  if (!sessao.modo_teste) throw new Error('Disponível somente no modo teste.');
+  return sessao;
+}
+
 function listarEmpresasParaSimular(token) {
-  const sessao = validarProprietario_(token);
+  const sessao = validarAdminNoTeste_(token);
   if (!sessao.modo_teste) throw new Error('Disponível somente no modo teste.');
 
   const usuarios = lerUsuarios_().lista;
@@ -159,7 +183,7 @@ function listarEmpresasParaSimular(token) {
 }
 
 function verComoEmpresa(token, empresaId) {
-  const sessao = validarProprietario_(token);
+  const sessao = validarAdminNoTeste_(token);
   if (!sessao.modo_teste) throw new Error('Disponível somente no modo teste.');
 
   const empresa = lerEmpresas_().lista.find(e => e.empresa_id === String(empresaId || ''));
@@ -221,12 +245,13 @@ function voltarParaRestaurante(token) {
   };
 }
 
-// Apaga a sessão de teste, os dados e os convites do teste
-function descartarTeste_(token) {
+// Apaga a sessão de teste, os dados e os convites do teste (de um usuário)
+function descartarTeste_(token, usuarioId) {
+  const chave = chaveTesteUsuario_(usuarioId);
   if (token) CacheService.getScriptCache().remove(chaveSessao_(token));
-  apagarPropriedadesTeste_();
+  apagarPropriedadesTeste_(chave);
 
-  const id = idPlanilhaTeste_();
+  const id = idPlanilhaTeste_(chave);
   if (!id) return;
 
   try {
@@ -243,29 +268,31 @@ function descartarTeste_(token) {
   }
 }
 
-function apagarPropriedadesTeste_() {
+function apagarPropriedadesTeste_(chaveUsuario) {
   const propriedades = PropertiesService.getScriptProperties();
+  const prefixo = PREFIXO_TESTE + chaveUsuario + '_';
   Object.keys(propriedades.getProperties()).forEach(chave => {
-    if (chave.indexOf(PREFIXO_TESTE) === 0) propriedades.deleteProperty(chave);
+    if (chave.indexOf(prefixo) === 0) propriedades.deleteProperty(chave);
   });
 }
 
 // ----------------------------------------------------------------
 // PLANILHA DE TESTE (criada uma vez, zerada a cada entrada)
 // ----------------------------------------------------------------
-function prepararPlanilhaTeste_() {
+function prepararPlanilhaTeste_(chave, ehDono) {
   const propriedades = PropertiesService.getScriptProperties();
   let planilha = null;
-  const id = idPlanilhaTeste_();
+  let id = idPlanilhaTeste_(chave);
+
+  // O proprietário reaproveita a planilha de teste de antes (uma só para todos)
+  if (!id && ehDono) id = propriedades.getProperty(CHAVE_PLANILHA_TESTE) || '';
 
   if (id) {
     try { planilha = SpreadsheetApp.openById(id); } catch (erro) { planilha = null; }
   }
 
-  if (!planilha) {
-    planilha = SpreadsheetApp.create(NOME_PLANILHA_TESTE);
-    propriedades.setProperty(CHAVE_PLANILHA_TESTE, planilha.getId());
-  }
+  if (!planilha) planilha = SpreadsheetApp.create(NOME_PLANILHA_TESTE);
+  propriedades.setProperty(CHAVE_PLANILHA_TESTE + '_' + chave, planilha.getId());
 
   planilha.setSpreadsheetTimeZone(Session.getScriptTimeZone());
 

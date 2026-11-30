@@ -316,6 +316,10 @@ function comRecursos_(sessao) {
     copia.recursos = null;
   }
   copia.tutorial_visto = tutorialVisto_(sessao);
+  // Mostra "Entrar no modo teste" / "Ver como empresa" a quem tem a função
+  if (copia.perfil === 'admin') {
+    copia.pode_modo_teste = !!(copia.recursos && copia.recursos.funcoes && copia.recursos.funcoes.modo_teste);
+  }
   return copia;
 }
 
@@ -469,19 +473,22 @@ function validarSessao(token) {
     throw new Error('Sessão expirada. Começou um novo dia: entre novamente.');
   }
 
-  // Sessão do modo teste: só o proprietário (conferido na planilha real);
-  // a partir daqui esta execução usa a planilha de teste.
-  // "Ver como empresa": a sessão é de uma empresa fictícia, mas quem está
-  // usando é o proprietário (simulacao.proprietario_id).
+  // Sessão do modo teste: só quem pode usar o modo teste (conferido na
+  // planilha real); a partir daqui esta execução usa a planilha de teste
+  // dessa pessoa. "Ver como empresa": a sessão é de uma empresa fictícia,
+  // mas quem está usando é o administrador (simulacao.proprietario_id).
+  // Dentro do teste valem as permissões que a pessoa tem no sistema real.
+  let acessoReal = null;
   if (sessao.modo_teste && !bancoTesteAtivo_) {
     const donoId = sessao.simulacao ? sessao.simulacao.proprietario_id : sessao.usuario_id;
     const dono = lerUsuarios_().lista.find(u => u.usuario_id === donoId);
 
-    if (!dono || dono.status !== 'ATIVO' || dono.perfil !== 'admin' || !ehProprietario_(dono.email)) {
+    if (!podeUsarModoTeste_(dono)) {
       CacheService.getScriptCache().remove(chaveSessao_(token));
       throw new Error('Sessão expirada. Faça login novamente.');
     }
-    ativarBancoTeste_();
+    acessoReal = { proprietario: ehProprietario_(dono.email), permissoes: permissoesDoUsuario_(dono) };
+    ativarBancoTeste_(donoId);
   }
 
   // Quem foi desativado ou removido perde o acesso na hora
@@ -493,9 +500,14 @@ function validarSessao(token) {
   }
 
   if (sessao.perfil === 'admin') {
-    sessao.proprietario = ehProprietario_(usuario.email);
-    // Permissões lidas na hora: o que o proprietário mudar vale já
-    sessao.permissoes = permissoesDoUsuario_(usuario);
+    if (acessoReal) {
+      sessao.proprietario = acessoReal.proprietario;
+      sessao.permissoes = acessoReal.permissoes;
+    } else {
+      sessao.proprietario = ehProprietario_(usuario.email);
+      // Permissões lidas na hora: o que o proprietário mudar vale já
+      sessao.permissoes = permissoesDoUsuario_(usuario);
+    }
   }
 
   return sessao;
@@ -531,7 +543,7 @@ function encerrarSessao(token, lembrete) {
     if (dados && dados.modo_teste) {
       // Vendo como empresa: a sessão do restaurante (de teste) também acaba
       if (dados.simulacao) CacheService.getScriptCache().remove(chaveSessao_(dados.simulacao.token_restaurante));
-      descartarTeste_(token);
+      descartarTeste_(token, dados.simulacao ? dados.simulacao.proprietario_id : dados.usuario_id);
     }
   }
 

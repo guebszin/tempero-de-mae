@@ -26,7 +26,10 @@ const FUNCOES_PERMISSAO = [
   { chave: 'pedidos_horario', tela: 'pedidos', titulo: 'Alterar o horário limite dos pedidos', padrao: true },
   { chave: 'cobrancas_gerar', tela: 'cobrancas', titulo: 'Gerar, editar e cancelar cobranças', padrao: true },
   { chave: 'cobrancas_pagamentos', tela: 'cobrancas', titulo: 'Registrar e excluir pagamentos', padrao: true },
-  { chave: 'cobrancas_descontos', tela: 'cobrancas', titulo: 'Aplicar descontos nas cobranças', padrao: true }
+  { chave: 'cobrancas_descontos', tela: 'cobrancas', titulo: 'Aplicar descontos nas cobranças', padrao: true },
+  // Sem aba: vale para o sistema todo
+  { chave: 'modo_teste', tela: '', titulo: 'Modo teste',
+    descricao: 'Entrar no modo teste (dados fictícios, só dele) e usar “Ver como empresa” para treinar ou apresentar o sistema.', padrao: false }
 ];
 
 const MENSAGEM_SEM_PERMISSAO = 'Seu acesso não permite isto. Peça ao proprietário para liberar.';
@@ -52,10 +55,10 @@ function normalizarPermissoes_(bruto) {
     telas[t.chave] = Object.prototype.hasOwnProperty.call(telasBrutas, t.chave) ? telasBrutas[t.chave] === true : t.padrao;
   });
 
-  // Função de uma aba sem acesso fica desligada
+  // Função de uma aba sem acesso fica desligada (as sem aba valem sozinhas)
   FUNCOES_PERMISSAO.forEach(f => {
     const valor = Object.prototype.hasOwnProperty.call(funcoesBrutas, f.chave) ? funcoesBrutas[f.chave] === true : f.padrao;
-    funcoes[f.chave] = valor && telas[f.tela];
+    funcoes[f.chave] = valor && (!f.tela || telas[f.tela] === true);
   });
 
   return { telas: telas, funcoes: funcoes };
@@ -87,7 +90,7 @@ function exigirTela_(token, tela) {
 // EXIGIR UMA FUNÇÃO (e a aba dela)
 function exigirFuncao_(token, funcao) {
   const definicao = FUNCOES_PERMISSAO.find(f => f.chave === funcao);
-  const sessao = exigirTela_(token, definicao ? definicao.tela : funcao);
+  const sessao = definicao && !definicao.tela ? validarAdministrador(token) : exigirTela_(token, definicao ? definicao.tela : funcao);
   const permissoes = permissoesDaSessao_(sessao);
 
   if (!permissoes.funcoes[funcao]) throw new Error(MENSAGEM_SEM_PERMISSAO);
@@ -104,6 +107,14 @@ function sessaoPode_(sessao, funcao) {
 function catalogoPermissoes_() {
   return {
     telas: TELAS_PERMISSAO.map(t => ({ chave: t.chave, titulo: t.titulo, descricao: t.descricao, padrao: t.padrao })),
-    funcoes: FUNCOES_PERMISSAO.map(f => ({ chave: f.chave, tela: f.tela, titulo: f.titulo, padrao: f.padrao }))
+    funcoes: FUNCOES_PERMISSAO.map(f => ({ chave: f.chave, tela: f.tela, titulo: f.titulo, descricao: f.descricao || '', padrao: f.padrao }))
   };
+}
+
+// Pode entrar no modo teste? (proprietário, ou administrador com a função liberada)
+function podeUsarModoTeste_(usuario) {
+  if (!usuario || usuario.perfil !== 'admin' || usuario.status !== 'ATIVO') return false;
+  if (ehProprietario_(usuario.email)) return true;
+  const permissoes = permissoesDoUsuario_(usuario);
+  return !!(permissoes && permissoes.funcoes.modo_teste);
 }

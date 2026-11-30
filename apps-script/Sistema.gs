@@ -317,7 +317,7 @@ function salvarModeloConvite(token, texto) {
   });
 }
 
-// No modo teste, os convites ficam separados (prefixo "teste_") e são
+// No modo teste, os convites ficam separados (prefixo "teste_<usuário>_") e são
 // apagados ao sair do teste
 function chaveConvite_(codigo) {
   return prefixoBanco_() + 'convite_' + resumoTexto_(codigo);
@@ -408,7 +408,7 @@ function montarConvite_(usuario, empresa, novaSenha) {
     responsavel: usuario.nome,
     telefone: empresa.telefone,
     email: usuario.email || empresa.email,
-    teste: bancoTesteAtivo_,
+    teste: !!bancoTesteAtivo_,
     mensagem: preencherModelo_(novaSenha ? MODELO_NOVA_SENHA : modeloConvite_(), valores)
   };
 }
@@ -440,7 +440,7 @@ function montarConviteAdmin_(usuario, novaSenha) {
     telefone: '',
     email: usuario.email || '',
     administrador: true,
-    teste: bancoTesteAtivo_,
+    teste: !!bancoTesteAtivo_,
     mensagem: preencherModelo_(novaSenha ? MODELO_NOVA_SENHA_ADMIN : MODELO_CONVITE_ADMIN, valores)
   };
 }

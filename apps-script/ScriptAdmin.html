@@ -1471,8 +1471,9 @@ function resumoPermissoes(a) {
   if (!catalogoPermissoes || !a.permissoes) return '';
   const abas = catalogoPermissoes.telas.filter(function(t) { return a.permissoes.telas[t.chave]; })
     .map(function(t) { return t.titulo; });
-  if (!abas.length) return 'Só a tela inicial';
-  return abas.length > 3 ? abas.slice(0, 3).join(', ') + ' +' + (abas.length - 3) : abas.join(', ');
+  const extra = a.permissoes.funcoes && a.permissoes.funcoes.modo_teste ? ' · modo teste' : '';
+  if (!abas.length) return 'Só a tela inicial' + extra;
+  return (abas.length > 3 ? abas.slice(0, 3).join(', ') + ' +' + (abas.length - 3) : abas.join(', ')) + extra;
 }
 
 function renderizarAdministradores() {
@@ -1559,6 +1560,9 @@ function montarPermissoes(caixa, permissoes) {
   caixa.innerHTML = '';
   const marcas = { telas: {}, funcoes: {} };
 
+  // Funções que não dependem de uma aba (ex.: modo teste)
+  const gerais = catalogoPermissoes.funcoes.filter(function(f) { return !f.tela; });
+
   catalogoPermissoes.telas.forEach(function(tela) {
     const bloco = el('div', 'permissao-aba');
 
@@ -1597,6 +1601,23 @@ function montarPermissoes(caixa, permissoes) {
       atualizar();
     }
 
+    caixa.appendChild(bloco);
+  });
+
+  gerais.forEach(function(funcao) {
+    const bloco = el('div', 'permissao-aba permissao-geral');
+    const linha = el('label', 'opcao-checkbox');
+    const marcar = el('input');
+    marcar.type = 'checkbox';
+    marcar.checked = permissoes ? permissoes.funcoes[funcao.chave] === true : funcao.padrao;
+    marcar.name = 'funcao_' + funcao.chave;
+    marcas.funcoes[funcao.chave] = marcar;
+    linha.appendChild(marcar);
+    const textos = el('div');
+    textos.appendChild(el('strong', '', funcao.titulo));
+    if (funcao.descricao) textos.appendChild(el('span', '', funcao.descricao));
+    linha.appendChild(textos);
+    bloco.appendChild(linha);
     caixa.appendChild(bloco);
   });
 

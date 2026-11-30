@@ -28,7 +28,7 @@ function exportarParaServidor() {
   const todas = propriedades.getProperties();
   const levar = {};
   Object.keys(todas).forEach(k => {
-    if (k.indexOf('teste_') === 0 || k === 'PLANILHA_TESTE_ID' || k.indexOf('EXPORTAR_') === 0) return;
+    if (k.indexOf('teste_') === 0 || k.indexOf('PLANILHA_TESTE_ID') === 0 || k.indexOf('EXPORTAR_') === 0) return;
     levar[k] = todas[k];
   });
 

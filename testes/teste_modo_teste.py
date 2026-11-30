@@ -112,7 +112,7 @@ async def main():
            return e.convite;"""%json.dumps(tk)))
         ok(r and r.get('teste') is True, 'convite gerado no teste vem marcado como teste')
         props=await pg.evaluate("Object.keys(localStorage).filter(k=>k.startsWith('p_'))")
-        ok(any(k.startswith('p_teste_convite') for k in props) and not any(k.startswith('p_convite_') and 'soteste' in k for k in props), 'convite do teste guardado separado')
+        ok(any(k.startswith('p_teste_') and '_convite' in k for k in props) and not any(k.startswith('p_convite_') and 'soteste' in k for k in props), 'convite do teste guardado separado')
         ok(await real(pg)==antes, 'planilha REAL não mudou depois de gravar no teste')
 
         # Recarregar a página continua no teste
