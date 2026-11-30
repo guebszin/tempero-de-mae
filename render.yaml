@@ -1,0 +1,22 @@
+# Render: publica o servidor a cada envio ao GitHub (Blueprint)
+services:
+  - type: web
+    name: tempero-de-mae
+    runtime: node
+    plan: free            # troque para "starter" para ficar sempre ligado
+    region: virginia
+    buildCommand: cd servidor && npm ci --omit=dev
+    startCommand: node servidor/index.js
+    healthCheckPath: /saude
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: TZ
+        value: America/Sao_Paulo
+      - key: RESTAURANTE_PADRAO
+        value: tempero-de-mae
+      - key: DATABASE_URL     # cole a "Session pooler" do Supabase
+        sync: false
+      - key: CHAVE_ADMIN      # senha longa para cadastrar/importar restaurantes
+        generateValue: true

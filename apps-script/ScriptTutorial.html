@@ -67,11 +67,12 @@ function abrirTutorial() {
     '</div>';
   document.body.appendChild(raiz);
 
-  tutorial = { passos: passos, indice: 0, raiz: raiz, telaAntes: estado.telaAtual };
+  tutorial = { passos: passos, indice: 0, raiz: raiz, telaAntes: estado.telaAtual, abertoEm: Date.now() };
 
-  raiz.querySelector('.tutorial-pular').addEventListener('click', function() { fecharTutorial(); });
+  raiz.querySelector('.tutorial-pular').addEventListener('click', function() { if (tutorialPronto()) fecharTutorial(); });
   raiz.querySelector('.tutorial-voltar').addEventListener('click', function() { irParaPassoTutorial(tutorial.indice - 1); });
   raiz.querySelector('.tutorial-proximo').addEventListener('click', function() {
+    if (!tutorialPronto()) return;
     if (tutorial.indice >= tutorial.passos.length - 1) fecharTutorial();
     else irParaPassoTutorial(tutorial.indice + 1);
   });
@@ -81,8 +82,14 @@ function abrirTutorial() {
   irParaPassoTutorial(0);
 }
 
+// Ignora toques e teclas logo que a janela aparece: um clique ou Enter
+// que a pessoa deu enquanto o sistema carregava não pode fechar o tutorial
+function tutorialPronto() {
+  return !!tutorial && Date.now() - tutorial.abertoEm > 800;
+}
+
 function teclaTutorial(evento) {
-  if (!tutorial) return;
+  if (!tutorialPronto()) return;
   if (evento.key === 'Escape') { evento.preventDefault(); fecharTutorial(); }
   if (evento.key === 'ArrowRight') { evento.preventDefault(); tutorial.raiz.querySelector('.tutorial-proximo').click(); }
   if (evento.key === 'ArrowLeft' && tutorial.indice > 0) { evento.preventDefault(); irParaPassoTutorial(tutorial.indice - 1); }
@@ -175,8 +182,17 @@ AO_ENTRAR.push(function(dados, usuario) {
   if (window.__semTutorial) return;   // usado só pelos testes automáticos
   if (usuario.tutorial_visto) return;
   if (usuario.modo_teste && usuario.perfil === 'admin') return;
-  setTimeout(function() {
-    if (estado.usuario === usuario && !tutorial && !$('app').hidden) abrirTutorial();
-  }, 900);
+  // Espera os avisos do canto sumirem (ex.: "Senha criada!"): no celular eles
+  // ficam por cima dos botões do tutorial
+  let tentativas = 0;
+  function abrirQuandoLivre() {
+    if (estado.usuario !== usuario || tutorial || $('app').hidden) return;
+    if ($('toasts') && $('toasts').children.length && tentativas++ < 12) {
+      setTimeout(abrirQuandoLivre, 400);
+      return;
+    }
+    abrirTutorial();
+  }
+  setTimeout(abrirQuandoLivre, 900);
 });
 </script>

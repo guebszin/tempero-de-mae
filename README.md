@@ -78,3 +78,7 @@ Os testes montam o aplicativo numa página local com uma imitação do Apps Scri
 - Cada empresa só vê os próprios dados (conferido no servidor em toda chamada).
 - O horário limite do pedido do dia é configurável.
 - Exclusões do proprietário preservam o histórico nos relatórios.
+
+## Servidor próprio (Render + Supabase)
+
+A pasta `servidor/` roda o mesmo código de `apps-script/` num servidor Node.js com PostgreSQL, preparado para vários restaurantes. Passo a passo em `docs/RENDER_SUPABASE.md`.

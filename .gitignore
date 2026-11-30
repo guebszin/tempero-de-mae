@@ -14,3 +14,6 @@ testes/__pycache__/
 .DS_Store
 Thumbs.db
 testes/v[0-9]*/
+
+# Banco local de desenvolvimento do servidor
+servidor/dados-locais/
