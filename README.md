@@ -81,4 +81,4 @@ Os testes montam o aplicativo numa página local com uma imitação do Apps Scri
 
 ## Servidor próprio (Render + Supabase)
 
-A pasta `servidor/` roda o mesmo código de `apps-script/` num servidor Node.js com PostgreSQL, preparado para vários restaurantes. Passo a passo em `docs/RENDER_SUPABASE.md`.
+A pasta `servidor/` roda o mesmo código de `apps-script/` num servidor Node.js com PostgreSQL, preparado para vários restaurantes. Passo a passo: `docs/VPS.md` (VPS) ou `docs/RENDER_SUPABASE.md` (Render + Supabase).
